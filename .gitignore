@@ -1,0 +1,24 @@
+# === 秘密・ローカル状態は絶対にコミットしない ===
+# CA秘密鍵
+.mitmproxy/
+*.pem
+*.p12
+*.key
+*-ca*.cer
+
+# キャプチャログ（他ユーザーの本文・ID・サーバーIDが入る）
+*.log
+phoenix-gw-events.log
+phoenix-deleted.log
+
+# システム設定・トークン
+hosts
+etc-hosts*
+*token*
+*.env
+.env
+
+# macOS / python
+.DS_Store
+__pycache__/
+*.pyc

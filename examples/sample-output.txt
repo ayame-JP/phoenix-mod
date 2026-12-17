@@ -1,0 +1,11 @@
+# Example output — SANITISED. These are made-up names/ids/content, not real data.
+
+# --- gw-on.sh  ->  /tmp/phoenix-deleted.log ---
+[2026-01-01 12:00:05] DELETE ch=000000000000000000 id=111111111111111111 alice: 'oops, wrong channel'
+[2026-01-01 12:00:09] EDIT   ch=000000000000000000 id=222222222222222222 bob: 'helo wrold' -> 'hello world'
+[2026-01-01 12:00:14] DELETE ch=000000000000000000 id=333333333333333333 (本文不明=キャッシュ前)   # created before logging started
+
+# --- test-mitm.sh  (REST layer) ---
+[12:00:00] BLOCKED telemetry discord.com/api/v9/science (x3)
+[12:00:01] *AVATAR REWROTE* uid=123456789012345678 -> ./custom.png (568B)
+[12:00:02] <- 200 /api/v9/users/@me (842B) [OK #1]
