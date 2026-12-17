@@ -1,17 +1,16 @@
 """
-Phoenix Gateway MITM addon (phase2)
-  - message logger / anti-delete / edit-log
-  - hidden-channel reveal
-  - VC activity monitor
+Phoenix Gateway MITM addon — message logger (anti-delete / edit-log) + VC monitor.
 
 reverse モードの upstream を実IPへ差し替え（/etc/hosts の 127.0.0.1 ループを断つ、SNIは維持）。
 Gateway WebSocket(zstd-stream) を復号して:
   MESSAGE_CREATE → id→本文をキャッシュ
   MESSAGE_UPDATE → 編集前→後を記録
   MESSAGE_DELETE → キャッシュから本文を復元（anti-delete）
-  GUILD_CREATE   → @everyone が VIEW 不可の「隠しチャンネル」を抽出（※ヒューリスティック）
-  VOICE_STATE_UPDATE → VC の出入りを記録
-出力は ~/phoenix-mod-logs/ 配下（永続）。zstd は Python3.14+ 標準 compression.zstd 優先。
+  VOICE_STATE_UPDATE → VC の出入りを記録（ID。名前を出したい場合は reveal-hidden.py と同じく cache.sqlite 参照が要る）
+出力は ~/phoenix-mod-logs/（永続）。zstd は Python3.14+ 標準 compression.zstd 優先。
+
+NOTE: 隠しチャンネルは Phoenix だと gateway で送られない（ローカル cache.sqlite に遅延保持）。
+      さらに Discord は閲覧不可chの名前をサーバー側で伏せる(___hidden___)。件数だけなら reveal-hidden.py。
 """
 import json
 import logging
@@ -26,10 +25,8 @@ GW_IP = os.environ.get("GW_IP", "")
 EVENTS_PATH = "/tmp/phoenix-gw-events.log"
 LOGDIR = os.path.expanduser("~/phoenix-mod-logs")
 os.makedirs(LOGDIR, exist_ok=True)
-DELETED_PATH = os.path.join(LOGDIR, "messagelog.txt")       # 削除/編集（永続）
-HIDDEN_PATH = os.path.join(LOGDIR, "hidden-channels.txt")   # 隠しチャンネル
-VC_PATH = os.path.join(LOGDIR, "vc-activity.txt")           # VC出入り
-VIEW_CHANNEL = 1 << 10
+DELETED_PATH = os.path.join(LOGDIR, "messagelog.txt")  # 削除/編集（永続）
+VC_PATH = os.path.join(LOGDIR, "vc-activity.txt")      # VC出入り（永続）
 CACHE_MAX = 8000
 
 _decmode = None
@@ -68,11 +65,6 @@ def _new_decompressor():
 
 _streams: dict[str, object] = {}
 _cache: "OrderedDict[str, dict]" = OrderedDict()  # msg_id -> {author, content, ch}
-_guild_names: dict[str, str] = {}
-_chan_names: dict[str, str] = {}
-_seen_guilds: set[str] = set()
-
-CHAN_TYPES = {0: "text", 2: "voice", 4: "category", 5: "news", 13: "stage", 15: "forum"}
 
 
 def _append(path: str, line: str) -> None:
@@ -113,53 +105,10 @@ def server_connect(data) -> None:
         _emit(f"server_connect override 失敗: {e}")
 
 
-def _on_guild(d: dict) -> None:
-    gid = str(d.get("id") or "")
-    gname = d.get("name") or gid
-    _guild_names[gid] = gname
-    for c in (d.get("channels") or []):
-        _chan_names[str(c.get("id"))] = c.get("name")
-    # VC スナップショット（接続時点の在室）
-    for vs in (d.get("voice_states") or []):
-        cid = str(vs.get("channel_id") or "")
-        if cid:
-            _tslog(VC_PATH, f"[snapshot] {gname} / #{_chan_names.get(cid, cid)}: user {vs.get('user_id')}")
-    # 隠しチャンネル抽出（1 guild 1 回）
-    if gid in _seen_guilds:
-        return
-    _seen_guilds.add(gid)
-    hidden = []
-    for c in (d.get("channels") or []):
-        for ow in (c.get("permission_overwrites") or []):
-            try:
-                if str(ow.get("id")) == gid and (int(ow.get("deny", "0")) & VIEW_CHANNEL):
-                    hidden.append(c)
-                    break
-            except Exception:  # noqa: BLE001
-                pass
-    if hidden:
-        _tslog(HIDDEN_PATH, f"=== {gname} ({gid}) — 隠しチャンネル {len(hidden)}件（@everyone VIEW拒否, ヒューリスティック）===")
-        for c in hidden:
-            ty = CHAN_TYPES.get(c.get("type"), c.get("type"))
-            topic = (c.get("topic") or "")[:80]
-            _tslog(HIDDEN_PATH, f"   #{c.get('name')} [{ty}]" + (f"  topic={topic!r}" if topic else ""))
-        _emit(f"[GW] hidden channels: {gname} -> {len(hidden)}件 ({HIDDEN_PATH})")
-
-
-def _on_voice(d: dict) -> None:
-    uid = d.get("user_id")
-    cid = str(d.get("channel_id") or "")
-    g = _guild_names.get(str(d.get("guild_id") or ""), "?")
-    if cid:
-        _tslog(VC_PATH, f"{g} / #{_chan_names.get(cid, cid)} <- user {uid} (join/move)")
-    else:
-        _tslog(VC_PATH, f"{g} <- user {uid} (left VC)")
-
-
 class GwMod:
     def __init__(self) -> None:
         self.count = 0
-        _emit(f"=== logger+reveal loaded (zstd={_decmode or 'OFF'}, cache={len(_cache)}) ===")
+        _emit(f"=== logger loaded (zstd={_decmode or 'OFF'}, cache={len(_cache)}) ===")
 
     def websocket_start(self, flow) -> None:
         _emit(f"[GW] websocket START {flow.request.pretty_url}")
@@ -229,11 +178,14 @@ class GwMod:
                 _emit("[GW] " + line)
                 _tslog(DELETED_PATH, line)
 
-        elif t == "GUILD_CREATE":
-            _on_guild(d)
-
         elif t == "VOICE_STATE_UPDATE":
-            _on_voice(d)
+            uid = d.get("user_id")
+            cid = d.get("channel_id")
+            gid = d.get("guild_id")
+            if cid:
+                _tslog(VC_PATH, f"guild={gid} chan={cid} <- user {uid} (join/move)")
+            else:
+                _tslog(VC_PATH, f"guild={gid} <- user {uid} (left VC)")
 
 
 addons = [GwMod()]

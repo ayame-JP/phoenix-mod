@@ -10,8 +10,8 @@ Because Phoenix is a native Rust client, the entire **Vencord / BetterDiscord** 
 - **NoTrack** — drops Discord telemetry (`/api/v9/science`, `/track`, `/metrics`) locally.
 - **localAvatars** — replace avatars client-side (your view only).
 - **Gateway logger** — decrypts the gateway WebSocket and records **deleted** (anti-delete) and **edited** messages.
-- **Hidden-channel reveal** — extracts channels you can't normally see (names, topics, types) from the gateway payload (heuristic: `@everyone` denied `VIEW_CHANNEL`).
-- **VC monitor** — logs who joins/leaves/moves between voice channels.
+- **VC monitor** — logs who joins/leaves/moves between voice channels (user/channel IDs).
+- **Hidden-channel counter** (`reveal-hidden.py`) — counts the channels you can't view, per server, from the client's local cache. Note: the new Discord backend redacts hidden channel *names* server-side (they arrive as `___hidden___`), so this reports counts/types only — names are not recoverable (same limit applies to Vencord-style tools on this backend).
 
 ## How it works (the interesting part)
 Phoenix's `Contents/MacOS/Discord` is a statically-linked **Rust** binary (the `libdiscord` core) with a **GPUI**-rendered UI, plus a bundled **CEF** for embedded web (activities). The main chat UI is native, so there's no JS runtime to hook — hence the network-layer approach.
@@ -50,7 +50,7 @@ Two details that make the gateway work:
    ```sh
    sudo zsh gw-on.sh         # Ctrl-C restores /etc/hosts automatically
    ```
-   Persistent output lands in `~/phoenix-mod-logs/`: `messagelog.txt` (deleted/edited), `hidden-channels.txt`, `vc-activity.txt`.
+   Persistent output lands in `~/phoenix-mod-logs/`: `messagelog.txt` (deleted/edited) and `vc-activity.txt`. For hidden-channel counts, run `python3 reveal-hidden.py`.
 
 The scripts target the **Discord PTB** release channel so your main client stays untouched.
 
