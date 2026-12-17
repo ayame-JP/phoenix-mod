@@ -9,7 +9,7 @@ Because Phoenix is a native Rust client, the entire **Vencord / BetterDiscord** 
 ## Features
 - **NoTrack** — drops Discord telemetry (`/api/v9/science`, `/track`, `/metrics`) locally.
 - **localAvatars** — replace avatars client-side (your view only).
-- **Gateway logger** — decrypts the gateway WebSocket and records **deleted** (anti-delete) and **edited** messages.
+- **Gateway logger** — decrypts the gateway WebSocket and records **deleted** (anti-delete) and **edited** messages, including **deleted attachments/images** (downloaded to `~/phoenix-mod-logs/deleted-media/`, so they survive even after the message is gone).
 - **VC monitor** — logs who joins/leaves/moves between voice channels (user/channel IDs).
 - **Hidden-channel counter** (`reveal-hidden.py`) — counts the channels you can't view, per server, from the client's local cache. Note: the new Discord backend redacts hidden channel *names* server-side (they arrive as `___hidden___`), so this reports counts/types only — names are not recoverable (same limit applies to Vencord-style tools on this backend).
 
