@@ -25,6 +25,7 @@ MEDIA_DIR = os.path.join(LOGDIR, "deleted-media")
 os.makedirs(MEDIA_DIR, exist_ok=True)
 DELETED_PATH = os.path.join(LOGDIR, "messagelog.txt")  # 削除/編集（永続）
 VC_PATH = os.path.join(LOGDIR, "vc-activity.txt")      # VC出入り（永続）
+SESSIONS_PATH = os.path.join(LOGDIR, "sessions.txt")   # 自分のログイン中クライアント(desktop/mobile/web/console)
 CACHE_MAX = 8000
 
 _decmode = None
@@ -222,6 +223,22 @@ class GwMod:
                 _tslog(VC_PATH, f"guild={gid} chan={cid} <- user {uid} (join/move)")
             else:
                 _tslog(VC_PATH, f"guild={gid} <- user {uid} (left VC)")
+
+        elif t == "READY":
+            # 自分のアクティブセッション（どの端末/クライアントでログイン中か）
+            sess = d.get("sessions") or []
+            out = [f"あなたのアクティブセッション: {len(sess)}件  ({time.strftime('%Y-%m-%d %H:%M:%S')})"]
+            for s in sess:
+                if not isinstance(s, dict):
+                    continue
+                ci = s.get("client_info") or {}
+                out.append(f"  - {ci.get('client') or '?'} / os={ci.get('os') or '?'}  status={s.get('status')}  v={ci.get('version')}")
+            try:
+                with open(SESSIONS_PATH, "w") as f:
+                    f.write("\n".join(out) + "\n")
+            except Exception:  # noqa: BLE001
+                pass
+            _emit(f"[GW] sessions {len(sess)}件 -> {SESSIONS_PATH}")
 
 
 addons = [GwMod()]
