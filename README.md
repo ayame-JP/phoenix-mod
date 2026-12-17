@@ -48,7 +48,7 @@ Two details that make the gateway work:
    ```sh
    sudo zsh gw-on.sh         # Ctrl-C restores /etc/hosts automatically
    ```
-   Recovered deletes/edits are written to `/tmp/phoenix-deleted.log`.
+   Recovered deletes/edits are written to `~/phoenix-mod-logs/messagelog.txt` (persistent across restarts).
 
 The scripts target the **Discord PTB** release channel so your main client stays untouched.
 

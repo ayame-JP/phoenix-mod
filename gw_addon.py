@@ -20,7 +20,9 @@ log = logging.getLogger("phoenix-gw")
 GW_HOST = "gateway.discord.gg"
 GW_IP = os.environ.get("GW_IP", "")
 EVENTS_PATH = "/tmp/phoenix-gw-events.log"
-DELETED_PATH = "/tmp/phoenix-deleted.log"
+LOGDIR = os.path.expanduser("~/phoenix-mod-logs")
+os.makedirs(LOGDIR, exist_ok=True)
+DELETED_PATH = os.path.join(LOGDIR, "messagelog.txt")  # 永続（再起動でも消えない）
 CACHE_MAX = 8000
 
 _decmode = None
